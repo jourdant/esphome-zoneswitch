@@ -12,6 +12,7 @@ Historical notes may contain hypotheses superseded by later captures.
 | [V2 capture 1](v2/captures/saved_rs485_packets.md) | Idle request/status pairs |
 | [V2 capture 2](v2/captures/saved_rs485_packets2.md) | Additional captured traffic |
 | [V2 capture 3](v2/captures/saved_rs485_packets3.md) | UART and component TX logs |
+| [V2.3 spill zone (#14)](v2/captures/2026-10-16_issue-14_spill-zone-2.md) | Spill-active status `0x40`, passive capture |
 | [Installation manual OCR](ZoneSwitchV2_OpInstallationManual2015_12x17.md) | Extracted manual text; verify against the [original PDF](ZoneSwitchV2_OpInstallationManual2015_12x17.pdf) |
 | [Historical screenshot OCR](screenshot_ocr.md) | Extracted screenshot material |
 | [RS485 research](rs485_esphome_best_practices.md) | Earlier UART/RS485 notes |

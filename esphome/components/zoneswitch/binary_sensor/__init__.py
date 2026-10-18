@@ -4,7 +4,7 @@ from esphome.const import CONF_ID
 
 from esphome.components import binary_sensor
 
-from .. import ZoneSwitch, zoneswitch_ns
+from .. import ZoneSwitch, validate_diagnostic_metric, zoneswitch_ns
 
 DEPENDENCIES = ["zoneswitch"]
 CODEOWNERS = ["@jourdant"]
@@ -16,6 +16,7 @@ CONF_METRIC = "metric"
 BinarySensorMetric = zoneswitch_ns.enum("BinarySensorMetric")
 BINARY_SENSOR_METRICS = {
     "online": BinarySensorMetric.BINARY_SENSOR_METRIC_ONLINE,
+    "spill_active": BinarySensorMetric.BINARY_SENSOR_METRIC_SPILL_ACTIVE,
 }
 
 ZoneSwitchBinarySensor = zoneswitch_ns.class_(
@@ -51,6 +52,15 @@ def _validate_binary_sensor_config(config):
 CONFIG_SCHEMA = cv.All(CONFIG_SCHEMA, _validate_binary_sensor_config)
 
 
+def _final_validate(config):
+    if CONF_METRIC in config:
+        validate_diagnostic_metric(config)
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -63,6 +73,9 @@ async def to_code(config):
         cg.add(var.set_zone(config[CONF_ZONE]))
         cg.add(var.set_type(BinarySensorMetric.BINARY_SENSOR_METRIC_ZONE))
         cg.add(parent.register_zone(var))
+    elif config[CONF_METRIC] == "spill_active":
+        cg.add(var.set_type(config[CONF_METRIC]))
+        cg.add(parent.register_mask_listener(var))
     else:
         cg.add(var.set_type(config[CONF_METRIC]))
         cg.add(parent.register_diagnostic(var))

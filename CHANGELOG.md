@@ -4,6 +4,11 @@ Project release versions are distinct from V1/V2 wire protocols and PCB revision
 
 ## Unreleased
 
+- V2: accept status bit 6 as the controller's spill-active flag (#14). Previously
+  every all-zones-closed status was rejected, so state went stale, write
+  acknowledgements were missed, the gateway went offline and stale toggles replayed.
+  Add `binary_sensor` `metric: spill_active`. V2 no longer applies the client-side
+  spill guard, which blocked closing the spill zone as the last open zone.
 - Identify V1.0-T and V2.1 from supplied PCB photographs, then follow revision-specific guides.
 - Mark V2 as confirmed fully working on V2.1 hardware; preserve it as the default protocol.
 - Separate V1 and V2 driver state behind the shared hub and isolate the V1 ESP-IDF transport.

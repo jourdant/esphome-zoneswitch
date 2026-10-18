@@ -53,6 +53,10 @@ binary_sensor:
     name: Online
   - platform: zoneswitch
     zoneswitch_id: test_zs
+    metric: spill_active
+    name: Spill active
+  - platform: zoneswitch
+    zoneswitch_id: test_zs
     zone: 2
     name: Zone 2 status
 text_sensor:

@@ -141,6 +141,14 @@ Validation from the new capture:
 
 This confirms response byte `[6]` is the live zone mask.
 
+Bit 6 (`0x40`) is the **spill-active flag** (confirmed, [issue #14 capture](../../../research/v2/captures/2026-10-16_issue-14_spill-zone-2.md)):
+with the spill DIP switch on, closing the last open zone yields `0x40` rather
+than `0x00`. Zone bits stay clear, so the flag does not identify the spill zone;
+the spill damper is open and its LED blinks. Opening any zone, including the
+spill zone, clears the flag and yields only that zone's bit. Closing the spill
+zone when it is the last open zone is accepted. Bit 7 has not been observed and
+is still rejected. Earlier V2.1 captures had spill disabled (all-off `0x00`).
+
 ## Request ARG1 semantics (confirmed)
 
 From `saved_rs485_packets2.md`, request byte `[6]` (`ARG1`) is a zone-bit value:

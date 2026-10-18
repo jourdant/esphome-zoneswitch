@@ -8,7 +8,7 @@ namespace zoneswitch {
 static const char *const TAG = "zoneswitch.binary_sensor";
 
 void ZoneSwitchBinarySensor::setup() {
-  if (this->type_ == BINARY_SENSOR_METRIC_ONLINE) {
+  if (this->type_ == BINARY_SENSOR_METRIC_ONLINE || this->type_ == BINARY_SENSOR_METRIC_SPILL_ACTIVE) {
     this->publish_if_changed_(false);
   }
 }
@@ -27,12 +27,18 @@ void ZoneSwitchBinarySensor::dump_config() {
   if (this->type_ == BINARY_SENSOR_METRIC_ZONE) {
     ESP_LOGCONFIG(TAG, "  Type: zone");
     ESP_LOGCONFIG(TAG, "  Zone: %u", this->zone_);
+  } else if (this->type_ == BINARY_SENSOR_METRIC_SPILL_ACTIVE) {
+    ESP_LOGCONFIG(TAG, "  Type: spill_active");
   } else {
     ESP_LOGCONFIG(TAG, "  Type: online");
   }
 }
 
 void ZoneSwitchBinarySensor::on_mask_update(uint8_t mask) {
+  if (this->type_ == BINARY_SENSOR_METRIC_SPILL_ACTIVE) {
+    this->publish_if_changed_((mask & ZoneSwitch::STATUS_SPILL_ACTIVE) != 0);
+    return;
+  }
   if (this->type_ != BINARY_SENSOR_METRIC_ZONE)
     return;
 

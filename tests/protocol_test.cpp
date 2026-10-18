@@ -47,6 +47,7 @@ struct V2Bus : V2ZoneSwitch {
   }
   bool pending() { return waiting_for_response_; }
   bool locked() { return node_locked_; }
+  void set_tx_seq(uint8_t seq) { tx_seq_ = seq; }
   uint32_t ok() { return rx_ok_count_; }
   uint32_t bad() { return rx_bad_count_; }
 };
@@ -255,6 +256,65 @@ void test_v2_sequence_and_node_change() {
   CHECK(b.locked() && b.get_node_addr() == 0xB4);
   CHECK(b.get_last_mask() == 4);
 }
+void test_v2_spill_active() {
+  // Issue #14 (V2.3, spill DIP on, spill zone 2). Closing the last open zone is
+  // reported as 0x40: zone bits clear plus the spill-active flag. Bytes verbatim
+  // from ac-zones-9888a8-logs-2.txt.
+  struct Spill : ZoneSwitchMaskListener {
+    int last = -1;
+    void on_mask_update(uint8_t m) override { last = (m & ZoneSwitch::STATUS_SPILL_ACTIVE) != 0; }
+  } spill;
+  struct Zone : ZoneSwitchMaskListener {
+    int z, last = -1;
+    void on_mask_update(uint8_t m) override { last = (m >> (z - 1)) & 1; }
+  } z1, z2;
+  z1.z = 1;
+  z2.z = 2;
+  V2Bus b;
+  b.set_enable_polling(false);
+  b.set_spill_zone(2);
+  b.register_switch(&z1);
+  b.register_switch(&z2);
+  b.register_mask_listener(&spill);
+  b.set_node_confirmations(1);
+  const uint8_t one[] = {0xAA, 0x48, 0x00, 0x16, 0x81, 0x81, 0x01, 0x99, 0x55};
+  CHECK(b.frame(one));
+  CHECK(b.is_online() && z1.last == 1 && spill.last == 0);
+  // HA turns zone 1 (the last open zone) off: toggle 0x01, seq 0x17.
+  b.set_tx_seq(0x17);
+  b.request_zone_state(1, false);
+  b.advance(10);
+  CHECK(b.tx.size() == 1 && b.tx.back()[3] == 0x17 && b.tx.back()[6] == 0x01);
+  const uint8_t spilling[] = {0xAA, 0x48, 0x00, 0x17, 0x81, 0x81, 0x40, 0x0E, 0x55};
+  CHECK(b.frame(spilling));
+  CHECK(b.get_last_mask() == 0x00 && b.is_spill_active());
+  CHECK(z1.last == 0 && z2.last == 0 && spill.last == 1);
+  CHECK(!b.pending() && std::string(b.get_transaction_result()) == "status_received");
+  b.advance(10000);  // Acknowledged: no replay of the toggle, stays online.
+  CHECK(b.tx.size() == 1 && b.is_online() && b.get_response_timeouts() == 0);
+  // Touchpad: turning zone 2 on from spill gives a solid zone-2 LED (0x02).
+  b.request_zone_state(2, true);
+  b.advance(10);
+  CHECK(b.tx.size() == 2 && b.tx.back()[6] == 0x02);
+  uint8_t two[] = {0xAA, 0x48, 0x00, b.tx.back()[3], 0x81, 0x81, 0x02, 0, 0x55};
+  two[7] = V2Bus::crc(two + 1, 6);
+  CHECK(b.frame(two));
+  CHECK(z2.last == 1 && spill.last == 0 && !b.is_spill_active());
+  // Touchpad: turning zone 2 off as the last zone is accepted (blinking LED).
+  // The former client-side spill guard suppressed this toggle.
+  b.request_zone_state(2, false);
+  b.advance(10);
+  CHECK(b.tx.size() == 3 && b.tx.back()[6] == 0x02);
+  uint8_t off[] = {0xAA, 0x48, 0x00, b.tx.back()[3], 0x81, 0x81, 0x40, 0, 0x55};
+  off[7] = V2Bus::crc(off + 1, 6);
+  CHECK(b.frame(off));
+  CHECK(z2.last == 0 && spill.last == 1);
+  // An unknown bit 7 is still rejected without changing state.
+  uint8_t bad[] = {0xAA, 0x48, 0x00, 0x30, 0x81, 0x81, 0x80, 0, 0x55};
+  bad[7] = V2Bus::crc(bad + 1, 6);
+  CHECK(b.frame(bad));
+  CHECK(b.is_spill_active() && b.get_last_mask() == 0x00);
+}
 void test_timeout_wrap_and_interruption() {
   test_now = 0xFFFFFF00;
   Bus b;
@@ -331,6 +391,7 @@ int main() {
        {Test{"v1_states_and_transactions", test_v1_regression}, Test{"v2_crc_and_control", test_v2_regression},
         Test{"listen_only", test_listen_only}, Test{"v1_busy_and_diagnostics", test_v1_busy_and_diagnostics},
         Test{"v2_sequence_and_node_change", test_v2_sequence_and_node_change},
+        Test{"v2_spill_active", test_v2_spill_active},
         Test{"timeout_wrap_and_interruption", test_timeout_wrap_and_interruption},
         Test{"capture_fixtures", test_capture_fixtures}}) {
     current_test = test.name;
