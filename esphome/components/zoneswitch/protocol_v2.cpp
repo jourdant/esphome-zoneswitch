@@ -52,7 +52,7 @@ void V2ZoneSwitch::dump_config() {
   ESP_LOGCONFIG(TAG, "  Offline miss threshold: %u", this->offline_miss_threshold_);
   ESP_LOGCONFIG(TAG, "  Status timeout: %ums", static_cast<unsigned>(this->status_timeout_ms_));
   ESP_LOGCONFIG(TAG, "  Diagnostic update interval: %ums", static_cast<unsigned>(this->diagnostic_update_interval_ms_));
-  ESP_LOGCONFIG(TAG, "  Spill zone: %u (controller-managed; no write guard in V2)", this->spill_zone_);
+  ESP_LOGCONFIG(TAG, "  Spill zone guard: %u", this->spill_zone_);
   ESP_LOGCONFIG(TAG, "  Spill active: %s", YESNO(this->spill_active_));
   ESP_LOGCONFIG(TAG, "  Last node address: 0x%02X", this->node_addr_);
   ESP_LOGCONFIG(TAG, "  Last mask: 0x%02X", this->last_mask_);
@@ -102,10 +102,9 @@ void V2ZoneSwitch::run_poll_cycle_() {
 
   if (!this->waiting_for_response_ && this->pending_desired_ && this->has_status_ && this->online_ &&
       !this->require_fresh_status_before_write_ && this->tx_retry_due_(now)) {
-    // The controller owns the spill function: closing the last zone is accepted
-    // and reported as STATUS_SPILL_ACTIVE with all zone bits clear, so there is no
-    // counter-write loop to guard against. Mirror the touchpad and send the toggle.
-    const uint8_t diff = (uint8_t)((this->desired_mask_ ^ this->last_mask_) & 0x3F);
+    // With spill enabled the controller accepts closing the last zone and reports
+    // STATUS_SPILL_ACTIVE (issue #14). The guard only applies when spill_zone is set.
+    const uint8_t diff = this->apply_spill_guard_((uint8_t)((this->desired_mask_ ^ this->last_mask_) & 0x3F));
     if (diff != 0) {
       uint8_t toggle_bit = 0;
       for (uint8_t index = 0; index < 6; index++) {

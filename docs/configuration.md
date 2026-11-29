@@ -45,8 +45,8 @@ response attribution on the shared bus remains unproven.
 
 V2 additionally supports `sensor`/`text_sensor` with `metric: node_address`, and
 `binary_sensor` with `metric: spill_active`. Spill active means every zone is
-closed and the controller's spill function has forced the spill-zone damper open
-(blinking touchpad LED); zone switches still show OFF, matching the touchpad's
+closed and the controller reports its spill function active (the spill-zone
+touchpad LED blinks); zone switches still show OFF, matching the touchpad's
 selection. V1 has no observed node address or spill flag; validation rejects
 these metrics for V1.
 
@@ -63,7 +63,7 @@ these metrics for V1.
 | `flow_control_pin` | unset | Component-owned DE; required for V1, optional legacy V2 path |
 | `status_timeout` | V2 30s / V1 0s | Age before offline; 0 disables age expiry for quiet event-driven buses |
 | `diagnostic_update_interval` | 10s | Batch counter updates; online changes publish immediately |
-| `spill_zone` | 0 | V1: optional last-open spill-zone guard (1–6 only when installation is known). V2: informational; the controller manages spill, so closing the last zone is always sent |
+| `spill_zone` | 0 | Optional last-open spill-zone guard; 1–6 only when installation is known. Leave 0 when a V2 controller's spill function is enabled |
 | `tx_node_addr` | 0x48 | V2 fallback address; 0 requires passive discovery |
 | `node_confirmations` | 3 | V2 matching statuses needed to lock address |
 | `node_mismatch_threshold` | 5 | V2 mismatches before relearning |

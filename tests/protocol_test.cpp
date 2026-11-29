@@ -261,8 +261,11 @@ void test_v2_spill_active() {
   // reported as 0x40: zone bits clear plus the spill-active flag. Bytes verbatim
   // from ac-zones-9888a8-logs-2.txt.
   struct Spill : ZoneSwitchMaskListener {
-    int last = -1;
-    void on_mask_update(uint8_t m) override { last = (m & ZoneSwitch::STATUS_SPILL_ACTIVE) != 0; }
+    int last = -1, updates = 0;
+    void on_mask_update(uint8_t m) override {
+      last = (m & ZoneSwitch::STATUS_SPILL_ACTIVE) != 0;
+      updates++;
+    }
   } spill;
   struct Zone : ZoneSwitchMaskListener {
     int z, last = -1;
@@ -272,7 +275,6 @@ void test_v2_spill_active() {
   z2.z = 2;
   V2Bus b;
   b.set_enable_polling(false);
-  b.set_spill_zone(2);
   b.register_switch(&z1);
   b.register_switch(&z2);
   b.register_mask_listener(&spill);
@@ -301,7 +303,7 @@ void test_v2_spill_active() {
   CHECK(b.frame(two));
   CHECK(z2.last == 1 && spill.last == 0 && !b.is_spill_active());
   // Touchpad: turning zone 2 off as the last zone is accepted (blinking LED).
-  // The former client-side spill guard suppressed this toggle.
+  // spill_zone is left 0 here, so the client-side guard does not suppress it.
   b.request_zone_state(2, false);
   b.advance(10);
   CHECK(b.tx.size() == 3 && b.tx.back()[6] == 0x02);
@@ -314,6 +316,26 @@ void test_v2_spill_active() {
   bad[7] = V2Bus::crc(bad + 1, 6);
   CHECK(b.frame(bad));
   CHECK(b.is_spill_active() && b.get_last_mask() == 0x00);
+  // A spill-only change (zone bits unchanged) still publishes.
+  const uint8_t spill_only[] = {0x00, 0x40, 0x00};
+  for (uint8_t i = 0; i < 3; i++) {
+    const int updates = spill.updates;
+    uint8_t status[] = {0xAA, 0x48, 0x00, (uint8_t)(0x31 + i), 0x81, 0x81, spill_only[i], 0, 0x55};
+    status[7] = V2Bus::crc(status + 1, 6);
+    CHECK(b.frame(status));
+    CHECK(spill.updates == updates + 1 && spill.last == (spill_only[i] != 0));
+    CHECK(b.get_last_mask() == 0x00 && z1.last == 0 && z2.last == 0);
+  }
+  // A configured spill_zone guard is preserved in V2: closing it as the last
+  // open zone is not sent.
+  b.set_spill_zone(2);
+  uint8_t only_two[] = {0xAA, 0x48, 0x00, 0x34, 0x81, 0x81, 0x02, 0, 0x55};
+  only_two[7] = V2Bus::crc(only_two + 1, 6);
+  CHECK(b.frame(only_two));
+  const size_t sent = b.tx.size();
+  b.request_zone_state(2, false);
+  b.advance(10000);
+  CHECK(b.tx.size() == sent && b.get_last_mask() == 0x02);
 }
 void test_timeout_wrap_and_interruption() {
   test_now = 0xFFFFFF00;

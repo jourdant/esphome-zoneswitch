@@ -54,8 +54,9 @@ zoneswitch:
     # Optional: minimum interval for publishing RX counter changes. Node and
     # online state changes are still published immediately.
     diagnostic_update_interval: 10s
-    # Optional: set to 1..6 if the controller has a known hardware spill zone.
-    # Set to 0 to disable spill-zone guarding.
+    # Optional: set to 1..6 to stop the spill zone being closed as the last open
+    # zone. Leave 0 when the controller's spill function is enabled: it accepts
+    # that close itself and reports spill_active.
     spill_zone: 0
     # Optional: component-managed DE/RE control pin. Usually leave unset if you
     # use uart.flow_control_pin above.
