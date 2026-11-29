@@ -53,6 +53,7 @@ void V2ZoneSwitch::dump_config() {
   ESP_LOGCONFIG(TAG, "  Status timeout: %ums", static_cast<unsigned>(this->status_timeout_ms_));
   ESP_LOGCONFIG(TAG, "  Diagnostic update interval: %ums", static_cast<unsigned>(this->diagnostic_update_interval_ms_));
   ESP_LOGCONFIG(TAG, "  Spill zone guard: %u", this->spill_zone_);
+  ESP_LOGCONFIG(TAG, "  Spill active: %s", YESNO(this->spill_active_));
   ESP_LOGCONFIG(TAG, "  Last node address: 0x%02X", this->node_addr_);
   ESP_LOGCONFIG(TAG, "  Last mask: 0x%02X", this->last_mask_);
   ESP_LOGCONFIG(TAG, "  RX ok: %u", static_cast<unsigned>(this->rx_ok_count_));
@@ -101,6 +102,8 @@ void V2ZoneSwitch::run_poll_cycle_() {
 
   if (!this->waiting_for_response_ && this->pending_desired_ && this->has_status_ && this->online_ &&
       !this->require_fresh_status_before_write_ && this->tx_retry_due_(now)) {
+    // With spill enabled the controller accepts closing the last zone and reports
+    // STATUS_SPILL_ACTIVE (issue #14). The guard only applies when spill_zone is set.
     const uint8_t diff = this->apply_spill_guard_((uint8_t)((this->desired_mask_ ^ this->last_mask_) & 0x3F));
     if (diff != 0) {
       uint8_t toggle_bit = 0;
@@ -387,8 +390,11 @@ bool V2ZoneSwitch::handle_frame_(const uint8_t* frame) {
   //                    unrelated frame types.
   if (frame[2] == 0x00 && frame[4] == 0x81) {
     const uint8_t arg0 = frame[5];
+    // Bits 0..5: zones 1..6. Bit 6: spill active (all zones closed, spill damper
+    // forced open by the controller). Bit 7 has never been observed.
     const uint8_t mask = frame[6] & 0x3F;
-    if ((frame[6] & 0xC0) != 0) {
+    const bool spill_active = (frame[6] & STATUS_SPILL_ACTIVE) != 0;
+    if ((frame[6] & 0x80) != 0) {
       if (this->debug_) {
         ESP_LOGW(TAG, "Ignoring status candidate with invalid zone mask: 0x%02X", frame[6]);
       }
@@ -465,6 +471,7 @@ bool V2ZoneSwitch::handle_frame_(const uint8_t* frame) {
 
     // Valid status response — process it.
     const uint8_t previous_mask = this->last_mask_;
+    const bool previous_spill_active = this->spill_active_;
     const bool previous_has_status = this->has_status_;
 
     const bool sequence_matches = this->has_last_tx_seq_ && frame[3] == this->last_tx_seq_;
@@ -475,6 +482,7 @@ bool V2ZoneSwitch::handle_frame_(const uint8_t* frame) {
     this->node_addr_ = frame[1];
     this->last_seq_ = frame[3];
     this->last_mask_ = mask;
+    this->spill_active_ = spill_active;
     if (!this->pending_desired_) {
       this->desired_mask_ = this->last_mask_;
     }
@@ -491,11 +499,12 @@ bool V2ZoneSwitch::handle_frame_(const uint8_t* frame) {
     this->online_ = true;
 
     if (this->debug_) {
-      ESP_LOGD(TAG, "Status: node=0x%02X seq=0x%02X mask=0x%02X", this->node_addr_, this->last_seq_, this->last_mask_);
+      ESP_LOGD(TAG, "Status: node=0x%02X seq=0x%02X mask=0x%02X spill=%s", this->node_addr_, this->last_seq_,
+               this->last_mask_, YESNO(this->spill_active_));
     }
 
-    if (!previous_has_status || this->last_mask_ != previous_mask) {
-      this->publish_mask_(this->last_mask_);
+    if (!previous_has_status || this->last_mask_ != previous_mask || this->spill_active_ != previous_spill_active) {
+      this->publish_mask_((uint8_t)(this->last_mask_ | (this->spill_active_ ? STATUS_SPILL_ACTIVE : 0)));
     }
 
     this->publish_diagnostics_(became_online);
