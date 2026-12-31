@@ -12,6 +12,7 @@ class ZoneSwitch;
 enum BinarySensorMetric {
   BINARY_SENSOR_METRIC_ZONE = 0,
   BINARY_SENSOR_METRIC_ONLINE = 1,
+  BINARY_SENSOR_METRIC_SPILL_ACTIVE = 2,
 };
 
 class ZoneSwitchBinarySensor

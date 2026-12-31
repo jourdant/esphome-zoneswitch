@@ -218,8 +218,8 @@ def validate_diagnostic_metric(config):
     path = full.get_path_for_id(config[CONF_ZONESWITCH_ID])[:-1]
     hub = full.get_config_for_path(path)
     metric = config["metric"]
-    if hub[CONF_PROTOCOL] == "v1" and metric == "node_address":
-        raise cv.Invalid("node_address applies only to protocol v2")
+    if hub[CONF_PROTOCOL] == "v1" and metric in ("node_address", "spill_active"):
+        raise cv.Invalid(f"{metric} applies only to protocol v2")
     if hub[CONF_PROTOCOL] == "v2" and metric in ("ack_timeouts", "rejected_busy"):
         raise cv.Invalid(f"{metric} applies only to protocol v1")
     return config

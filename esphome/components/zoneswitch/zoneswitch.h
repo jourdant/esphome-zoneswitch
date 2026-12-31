@@ -29,11 +29,16 @@ class ZoneSwitchDiagnosticListener {
 
 class ZoneSwitch : public uart::UARTDevice, public Component {
  public:
+  // V2 status byte bit 6: set by the controller when every zone is closed and its
+  // spill function has forced the spill-zone damper open. Bits 0..5 remain the
+  // user-selected zone state (all clear while spilling).
+  static constexpr uint8_t STATUS_SPILL_ACTIVE = 0x40;
   float get_setup_priority() const override;
   void setup() override;
   void dump_config() override;
   void register_zone(ZoneSwitchMaskListener* zone);
   void register_switch(ZoneSwitchMaskListener* zone_switch);
+  void register_mask_listener(ZoneSwitchMaskListener* listener);
   void register_diagnostic(ZoneSwitchDiagnosticListener* diagnostic);
   void request_zone_state(uint8_t zone, bool target_on);
   void request_refresh();
@@ -47,6 +52,7 @@ class ZoneSwitch : public uart::UARTDevice, public Component {
   void set_status_timeout(uint32_t value) { status_timeout_ms_ = value; }
   void set_diagnostic_update_interval(uint32_t value) { diagnostic_update_interval_ms_ = value; }
   uint8_t get_last_mask() const { return last_mask_; }
+  bool is_spill_active() const { return spill_active_; }
   virtual uint8_t get_node_addr() const { return 0; }
   bool is_online() const { return online_; }
   float get_status_age() const;
@@ -75,6 +81,7 @@ class ZoneSwitch : public uart::UARTDevice, public Component {
   bool online_{false};
   bool waiting_for_response_{false};
   bool waiting_for_write_response_{false};
+  bool spill_active_{false};
   uint8_t last_mask_{0};
   uint8_t desired_mask_{0};
   uint8_t spill_zone_{0};

@@ -9,15 +9,18 @@ static const char* const TAG = "zoneswitch";
 float ZoneSwitch::get_setup_priority() const { return setup_priority::DATA; }
 
 void ZoneSwitch::register_zone(ZoneSwitchMaskListener* zone) {
-  zone->next_mask_listener_ = this->mask_listeners_;
-  this->mask_listeners_ = zone;
+  this->register_mask_listener(zone);
   this->zone_count_++;
 }
 
 void ZoneSwitch::register_switch(ZoneSwitchMaskListener* zone_switch) {
-  zone_switch->next_mask_listener_ = this->mask_listeners_;
-  this->mask_listeners_ = zone_switch;
+  this->register_mask_listener(zone_switch);
   this->switch_count_++;
+}
+
+void ZoneSwitch::register_mask_listener(ZoneSwitchMaskListener* listener) {
+  listener->next_mask_listener_ = this->mask_listeners_;
+  this->mask_listeners_ = listener;
 }
 
 void ZoneSwitch::register_diagnostic(ZoneSwitchDiagnosticListener* diagnostic) {

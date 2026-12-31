@@ -115,6 +115,10 @@ class ConfigTests(unittest.TestCase):
             v1.replace("metric: rx_ok", "metric: node_address"),
             "node_address applies only to protocol v2",
         )
+        self.check(
+            v1.replace("metric: online", "metric: spill_active"),
+            "spill_active applies only to protocol v2",
+        )
         v2 = (ROOT / "tests/v2.yaml").read_text()
         self.check(
             v2.replace("baud_rate: 9600", "baud_rate: 250000"),
